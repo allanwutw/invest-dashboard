@@ -72,6 +72,24 @@ th{color:var(--mute);font-weight:500}
 .top h1{flex:1 1 auto;min-width:0}
 .gh{font-size:15px;padding:7px 16px;border:1px solid var(--accent);color:var(--accent);background:var(--card);border-radius:20px;text-decoration:none;white-space:nowrap}
 .gh:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.tags{margin:6px 0 4px}
+.tg{display:inline-block;padding:2px 10px;margin:0 6px 6px 0;border-radius:12px;font-size:13px;border:1px solid var(--line);color:var(--mute)}
+.tg.k1{color:var(--up);border-color:var(--up)}.tg.km{color:var(--down);border-color:var(--down)}.tg.k2{color:#e0a100;border-color:#e0a100}
+.chart{width:100%;height:auto;display:block;max-width:720px}
+.ln{fill:none;stroke-width:1.4}.ln.c{stroke:var(--ink);stroke-width:2}.ln.a{stroke:var(--accent)}.ln.b{stroke:#e0a100}.ln.p{stroke:#9b6bd6}
+.hl{stroke-width:1.5;stroke-dasharray:5 4}.hl.fair{stroke:var(--accent)}.hl.costl{stroke:#4a90d9}
+.grid{stroke:var(--line);stroke-width:1}
+.ax{font-size:11px;fill:var(--mute)}.ax.fairt{fill:var(--accent)}.ax.costlt{fill:#4a90d9}
+.vu{fill:var(--up);opacity:.55}.vd{fill:var(--down);opacity:.55}
+.lg{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12px;color:var(--mute);margin:4px 0 10px}
+.lg span::before{content:"";display:inline-block;width:16px;height:3px;margin-right:5px;vertical-align:middle;background:var(--ink)}
+.lg .la::before,.lg .lf::before{background:var(--accent)}.lg .lb::before{background:#e0a100}.lg .lp::before{background:#9b6bd6}.lg .ls::before{background:#4a90d9}
+.costbox{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0 12px}
+.costbox input{font:inherit;font-size:16px;width:130px;padding:6px 10px;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:8px}
+.costbox button{font:inherit;font-size:14px;padding:6px 14px;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:16px;cursor:pointer}
+.cmsg.up{color:var(--up)}.cmsg.down{color:var(--down)}
+.ctick{position:absolute;top:-4px;width:3px;height:18px;background:#4a90d9;border-radius:2px;transform:translateX(-50%)}
+.num small.pl.up{color:var(--up)}.num small.pl.down{color:var(--down)}
 .legend{margin-top:20px;font-size:12px;color:var(--mute)}
 .cols{display:grid;grid-template-columns:1.4fr .8fr .9fr .8fr .8fr 1.6fr .9fr 1.3fr;gap:8px 14px;align-items:center;padding:8px 14px;margin-bottom:8px;background:var(--card);border:1px solid var(--line);border-radius:6px}
 .cols button{all:unset;cursor:pointer;font-size:15px;font-weight:500;color:var(--mute);white-space:nowrap}
@@ -155,7 +173,45 @@ function cl(r){return r>=0?"up":"down"}
 function calc(s){var b=s.sc.filter(function(x){return x.n==="中性"})[0].v,ev=s.sc.reduce(function(a,x){return a+x.p*x.v},0);
 return{base:b,pot:b/s.price-1,ev:ev,exp:ev/s.price-1,lo:s.sc[0].v,hi:s.sc[s.sc.length-1].v,conf:s.conf?s.conf.score:0}}
 function cell(v){return v==null?"–":f(v)}
-function row(s){var c=calc(s),lo=Math.min(s.price,c.lo)*.92,hi=Math.max(s.price,c.hi)*1.08,P=function(v){return((v-lo)/(hi-lo)*100).toFixed(1)};
+var C={};try{C=JSON.parse(localStorage.getItem("cost")||"{}")}catch(e){}
+var openK={};
+function costOf(s){var v=C[s.mk+":"+s.tk];return v>0?v:0}
+function saveC(){try{localStorage.setItem("cost",JSON.stringify(C))}catch(e){}}
+function plTxt(s,cc){if(!cc)return"";var r=s.price/cc-1;return" <small class=\"pl "+cl(r)+"\">損益 "+pc(r)+"</small>"}
+function dstr(x){var t=String(x);return t.slice(4,6)+"/"+t.slice(6,8)}
+function f3(v){return v==null?"–":v.toLocaleString("zh-TW",{maximumFractionDigits:3})}
+function fx(v){return v==null?"–":f(v)}
+function techHTML(s,cc){var t=s.tech;if(!t||!t.s)return"";
+var tg=(t.tags||[]).map(function(g){return"<span class=\"tg k"+(g[1]<0?"m":g[1])+"\">"+g[0]+"</span>"}).join("");
+var rows=[["均線 MA20／60／120／240",t.ma.map(fx).join("／")],["RSI（14）",fx(t.rsi)],["KD（9，3，3）","K "+fx(t.k)+"　D "+fx(t.d)],["MACD","DIF "+f3(t.dif)+"　信號 "+f3(t.sig)+"　柱 "+f3(t.osc)],["布林通道（20，2）","下 "+fx(t.bb[0])+"　中 "+fx(t.bb[1])+"　上 "+fx(t.bb[2])],["52 週區間","低 "+fx(t.lo52)+"　高 "+fx(t.hi52)+"　位置 "+(t.pos==null?"–":Math.round(t.pos*100)+"%")],["成交量／20 日均量",t.vr==null?"–":f(t.vr)+" 倍"]];
+var tb=rows.map(function(r){return"<tr><td>"+r[0]+"</td><td>"+r[1]+"</td></tr>"}).join("");
+var cb="<div class=\"costbox\"><label>我的成本價（"+s.cur+"） <input class=\"cin\" type=\"number\" inputmode=\"decimal\" step=\"any\" min=\"0\" value=\""+(cc||"")+"\"></label><button type=\"button\" class=\"csave\">儲存</button><button type=\"button\" class=\"cclr\">清除</button>"+(cc?"<span class=\"cmsg "+cl(s.price/cc-1)+"\">目前損益 "+pc(s.price/cc-1)+"</span>":"")+"</div>";
+return"<h3>走勢與技術分析</h3><div class=\"tags\">"+tg+"</div><div class=\"chwrap\"></div>"+cb+"<div class=\"scroll\"><table><tr><th>指標</th><th>數值</th></tr>"+tb+"</table></div><p class=\"cap\">技術指標依每日收盤資料計算，和一年期的估值判斷時間尺度不同，請分開參考。成本價只存在這個瀏覽器裡。</p>"}
+function chartSVG(s,cc){var t=s.tech&&s.tech.s;if(!t||!t.c||t.c.length<20)return"";
+var n=t.c.length,w=680,hp=220,hv=54,ml=8,mr=64,tp=10,bt=20,W2=w-ml-mr,fair=s.sc[1].v,H=tp+hp+10+hv+bt;
+var all=t.c.concat(t.m20,t.m60,t.m120).filter(function(x){return x!=null}),lo=Math.min.apply(null,all),hi=Math.max.apply(null,all);
+[cc,fair].forEach(function(x){if(x&&x>lo*.6&&x<hi*1.6){lo=Math.min(lo,x);hi=Math.max(hi,x)}});
+var pd=(hi-lo)*.06||1;lo-=pd;hi+=pd;
+function X(i){return ml+i*W2/(n-1)}
+function Y(v){v=Math.max(lo,Math.min(hi,v));return tp+(hi-v)/(hi-lo)*hp}
+function ln(a,k){var p="",on=false;a.forEach(function(v,i){if(v==null){on=false;return}p+=(on?"L":"M")+X(i).toFixed(1)+" "+Y(v).toFixed(1);on=true});return"<path class=\"ln "+k+"\" d=\""+p+"\"/>"}
+function hl(v,k,lab){var y=Y(v).toFixed(1);return"<line class=\"hl "+k+"\" x1=\""+ml+"\" x2=\""+(ml+W2)+"\" y1=\""+y+"\" y2=\""+y+"\"/><text class=\"ax "+k+"t\" x=\""+(ml+W2+4)+"\" y=\""+(+y+4)+"\">"+lab+"</text>"}
+var g="",i;
+for(i=0;i<=3;i++){var v=lo+(hi-lo)*i/3,y=Y(v).toFixed(1);g+="<line class=\"grid\" x1=\""+ml+"\" x2=\""+(ml+W2)+"\" y1=\""+y+"\" y2=\""+y+"\"/><text class=\"ax\" x=\""+(ml+W2+4)+"\" y=\""+(+y+4)+"\">"+f(v)+"</text>"}
+var vm=Math.max.apply(null,t.v)||1,vb="",bw=Math.max(1,W2/n-1),vy=tp+hp+10;
+t.v.forEach(function(x,j){var up=j===0||t.c[j]>=t.c[j-1],hh=x/vm*hv;vb+="<rect class=\""+(up?"vu":"vd")+"\" x=\""+(X(j)-bw/2).toFixed(1)+"\" y=\""+(vy+hv-hh).toFixed(1)+"\" width=\""+bw.toFixed(1)+"\" height=\""+hh.toFixed(1)+"\"/>"});
+var xl=[0,Math.floor(n/2),n-1].map(function(j,k){return"<text class=\"ax\" text-anchor=\""+(k===0?"start":k===2?"end":"middle")+"\" x=\""+X(j).toFixed(1)+"\" y=\""+(H-4)+"\">"+dstr(t.d[j])+"</text>"}).join("");
+var out="<svg class=\"chart\" viewBox=\"0 0 "+w+" "+H+"\" role=\"img\" aria-label=\"近半年走勢圖\">"+g+ln(t.m120,"p")+ln(t.m60,"b")+ln(t.m20,"a")+ln(t.c,"c")+hl(fair,"fair","公允 "+f(fair));
+if(cc)out+=hl(cc,"costl","成本 "+f(cc));
+out+=vb+xl+"</svg>";
+return out+"<div class=\"lg\"><span class=\"lc\">收盤</span><span class=\"la\">MA20</span><span class=\"lb\">MA60</span><span class=\"lp\">MA120</span><span class=\"lf\">中性公允價</span>"+(cc?"<span class=\"ls\">成本價</span>":"")+"</div>"}
+function fill(a,s,cc){var w=a.querySelector(".chwrap");if(w&&!w.innerHTML)w.innerHTML=chartSVG(s,cc)}
+function wireCost(a,s){var i=a.querySelector(".cin");if(!i)return;var k=s.mk+":"+s.tk;
+function sv(){var v=parseFloat(i.value);if(v>0)C[k]=v;else delete C[k];saveC();render()}
+a.querySelector(".csave").addEventListener("click",sv);
+a.querySelector(".cclr").addEventListener("click",function(){delete C[k];saveC();render()});
+i.addEventListener("keydown",function(e){if(e.key==="Enter")sv()})}
+function row(s){var cc=costOf(s),c=calc(s),lo=Math.min(s.price,c.lo,cc||1e12)*.92,hi=Math.max(s.price,c.hi,cc)*1.08,P=function(v){return((v-lo)/(hi-lo)*100).toFixed(1)};
 var sc=s.sc.map(function(x){return"<tr><td>"+x.n+"</td><td>"+Math.round(x.p*100)+"%</td><td>"+s.cur+f(x.v)+"</td><td class=\""+cl(x.v/s.price-1)+"\">"+pc(x.v/s.price-1)+"</td></tr>"}).join("");
 var ms=(s.methods||[]).map(function(m){return"<tr><td>"+m.n+"</td><td>"+s.cur+f(m.v)+"</td><td>"+Math.round(m.w*100)+"%</td></tr>"}).join("");
 var hd=(s.holds||[]).map(function(h){return"<tr><td>"+h[0]+"</td><td>"+h[1]+"%</td><td class=\""+cl(h[2])+"\">"+pc(h[2])+"</td></tr>"}).join("");
@@ -163,18 +219,20 @@ var pe=(s.peers||[]).map(function(p){return"<tr><td>"+p[0]+"</td><td>"+cell(p[1]
 var a=document.createElement("article");a.className="row";
 a.innerHTML="<button type=\"button\" class=\"head\" aria-expanded=\"false\">"+
 "<div class=\"id\"><span class=\"star\" role=\"button\" tabindex=\"0\">☆</span><div class=\"nm\"><b>"+s.name+"</b><span>"+s.tk+"</span><span>"+(s.mk==="TW"?"台灣":"美國")+"</span></div></div>"+
-"<div class=\"num\"><small>現價</small>"+s.cur+f(s.price)+"</div>"+
+"<div class=\"num\"><small>現價</small>"+s.cur+f(s.price)+plTxt(s,cc)+"</div>"+
 "<div class=\"num fv\"><small>中性公允價</small>"+s.cur+f(c.base)+"</div>"+
 "<div class=\"num "+cl(c.pot)+"\"><small>潛在報酬</small>"+pc(c.pot)+(s.warn?" <span class=\"warn\" title=\"估值與現價差距大，請謹慎看待\">⚠</span>":"")+"</div>"+
 "<div class=\"num "+cl(c.exp)+"\"><small>期望報酬</small>"+pc(c.exp)+"</div>"+
-"<div class=\"range\"><div class=\"track\"><div class=\"span\" style=\"left:"+P(c.lo)+"%;width:"+(P(c.hi)-P(c.lo)).toFixed(1)+"%\"></div><div class=\"tick\" style=\"left:"+P(c.base)+"%\"></div><div class=\"dot\" style=\"left:"+P(s.price)+"%\"></div></div><div class=\"cap\"><span>悲觀 "+f(c.lo)+"</span><span>樂觀 "+f(c.hi)+"</span></div></div>"+
+"<div class=\"range\"><div class=\"track\"><div class=\"span\" style=\"left:"+P(c.lo)+"%;width:"+(P(c.hi)-P(c.lo)).toFixed(1)+"%\"></div><div class=\"tick\" style=\"left:"+P(c.base)+"%\"></div><div class=\"dot\" style=\"left:"+P(s.price)+"%\"></div>"+(cc?"<div class=\"ctick\" title=\"成本 "+f(cc)+"\" style=\"left:"+P(cc)+"%\"></div>":"")+"</div><div class=\"cap\"><span>悲觀 "+f(c.lo)+"</span><span>樂觀 "+f(c.hi)+"</span></div></div>"+
 "<div class=\"num\"><small>信賴度</small>"+(s.conf?s.conf.score+"% "+s.conf.level+"<div class=\"cbar\"><i style=\"width:"+s.conf.score+"%\"></i></div>":"–")+"</div>"+
 "<div class=\"ind\">"+s.ind+"<br><small>"+s.model+"</small></div></button>"+
-"<div class=\"detail\" hidden><h3>採用的估值模型：「"+s.model+"」</h3><p>"+s.why+"</p>"+(s.warn?"<p>⚠ "+s.warn+"</p>":"")+(s.note?"<p class=\"cap\">"+s.note+"</p>":"")+(s.conf?"<h3>信賴度 "+s.conf.score+"%（"+s.conf.level+"）</h3><p>"+s.conf.parts.join("、")+"。分數愈高，代表可用的估值方法愈多、方法之間愈一致、分析師覆蓋愈多。</p>":"")+(ms?"<h3>各方法估值（一年後）</h3><div class=\"scroll\"><table><tr><th>方法</th><th>估值</th><th>權重</th></tr>"+ms+"</table></div>":"")+(hd?"<h3>主要成分股（權重與各自的潛在報酬）</h3><div class=\"scroll\"><table><tr><th>成分股</th><th>權重</th><th>潛在報酬</th></tr>"+hd+"</table></div>":"")+
+"<div class=\"detail\" hidden>"+techHTML(s,cc)+"<h3>採用的估值模型：「"+s.model+"」</h3><p>"+s.why+"</p>"+(s.warn?"<p>⚠ "+s.warn+"</p>":"")+(s.note?"<p class=\"cap\">"+s.note+"</p>":"")+(s.conf?"<h3>信賴度 "+s.conf.score+"%（"+s.conf.level+"）</h3><p>"+s.conf.parts.join("、")+"。分數愈高，代表可用的估值方法愈多、方法之間愈一致、分析師覆蓋愈多。</p>":"")+(ms?"<h3>各方法估值（一年後）</h3><div class=\"scroll\"><table><tr><th>方法</th><th>估值</th><th>權重</th></tr>"+ms+"</table></div>":"")+(hd?"<h3>主要成分股（權重與各自的潛在報酬）</h3><div class=\"scroll\"><table><tr><th>成分股</th><th>權重</th><th>潛在報酬</th></tr>"+hd+"</table></div>":"")+
 "<h3>情境分析（期望值 "+s.cur+f(c.ev)+"）</h3><div class=\"scroll\"><table><tr><th>情境</th><th>機率</th><th>公允價</th><th>相對現價</th></tr>"+sc+"</table></div>"+
 (pe?"<h3>同業比較</h3><div class=\"scroll\"><table><tr><th>公司</th><th>預估本益比</th><th>股價淨值比</th><th>股價營收比</th></tr>"+pe+"</table></div>":"")+"</div>";
 var b=a.querySelector(".head"),d=a.querySelector(".detail");
-b.addEventListener("click",function(){var o=b.getAttribute("aria-expanded")==="true";b.setAttribute("aria-expanded",String(!o));d.hidden=o});
+function openIt(){b.setAttribute("aria-expanded","true");d.hidden=false;openK[wk(s)]=1;fill(a,s,cc)}
+b.addEventListener("click",function(){var o=b.getAttribute("aria-expanded")==="true";if(o){b.setAttribute("aria-expanded","false");d.hidden=true;delete openK[wk(s)]}else openIt()});
+wireCost(a,s);if(openK[wk(s)])openIt();
 star(a,s);return a}
 var W={};try{W=JSON.parse(localStorage.getItem("watch")||"{}")}catch(e){}
 function wk(s){return s.mk+":"+s.tk}

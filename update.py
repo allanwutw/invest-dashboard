@@ -145,13 +145,104 @@ def refresh_us(rows):
 
 
 # ---- 抓資料 -----------------------------------------------------------------
-def hist_multiples(tk):
-    """用年度財報與月線股價，推算這家公司過去幾年的本益比、股價淨值比中位數。失敗就回傳空 dict。"""
+def rd(x, nd=2):
+    """四捨五入；缺值回傳 None（JSON 不能放 NaN）。"""
+    try:
+        v = float(x)
+    except (TypeError, ValueError):
+        return None
+    return None if math.isnan(v) or math.isinf(v) else round(v, nd)
+
+
+def tech_from_history(df, bars=120):
+    """由日線算技術指標（均線、RSI、KD、MACD、布林、52 週位置、成交量），並附上最近 bars 個交易日的走勢資料供網頁畫圖。"""
+    try:
+        d = df.dropna(subset=["Close"]).copy()
+        if len(d) < 60:
+            return {}
+        if getattr(d.index, "tz", None) is not None:
+            d.index = d.index.tz_localize(None)
+        c, h, l = d["Close"], d["High"], d["Low"]
+        v = d["Volume"].fillna(0)
+        ma = {k: c.rolling(k).mean() for k in (20, 60, 120, 240)}
+        dl = c.diff()
+        up_ = dl.clip(lower=0).ewm(alpha=1 / 14, adjust=False).mean()
+        dn_ = (-dl.clip(upper=0)).ewm(alpha=1 / 14, adjust=False).mean()
+        rsi = 100 - 100 / (1 + up_ / dn_)
+        lo9, hi9 = l.rolling(9).min(), h.rolling(9).max()
+        rsv = (c - lo9) / (hi9 - lo9).replace(0, float("nan")) * 100
+        k = rsv.ewm(alpha=1 / 3, adjust=False).mean()
+        dd = k.ewm(alpha=1 / 3, adjust=False).mean()
+        dif = c.ewm(span=12, adjust=False).mean() - c.ewm(span=26, adjust=False).mean()
+        sig = dif.ewm(span=9, adjust=False).mean()
+        osc = dif - sig
+        sd = c.rolling(20).std(ddof=0)
+        bu, bl = ma[20] + 2 * sd, ma[20] - 2 * sd
+        hi52, lo52 = h.tail(252).max(), l.tail(252).min()
+        c0 = c.iloc[-1]
+        pos = (c0 - lo52) / (hi52 - lo52) if hi52 > lo52 else None
+        vavg = v.iloc[-21:-1].mean()
+        vr = v.iloc[-1] / vavg if vavg and vavg > 0 else None
+
+        def crossed(a, b, days=3):      # 最近幾天 a 由下往上（+1）或由上往下（-1）穿越 b
+            x = (a - b).dropna().tail(days + 1)
+            if len(x) < 2:
+                return 0
+            return 1 if x.iloc[0] < 0 < x.iloc[-1] else -1 if x.iloc[0] > 0 > x.iloc[-1] else 0
+
+        tags = []
+        m20, m60, m120, m240 = (ma[x].iloc[-1] for x in (20, 60, 120, 240))
+        if all(x == x for x in (m20, m60, m120)):
+            tags.append(["多頭排列", 1] if c0 > m20 > m60 > m120 else ["空頭排列", -1] if c0 < m20 < m60 < m120 else ["均線糾結（盤整）", 0])
+        if m240 == m240:
+            tags.append(["站上年線", 1] if c0 > m240 else ["跌破年線", -1])
+        r_ = rsi.iloc[-1]
+        if r_ == r_ and r_ >= 70:
+            tags.append(["RSI 超買", 2])
+        elif r_ == r_ and r_ <= 30:
+            tags.append(["RSI 超賣", 2])
+        x_ = crossed(k, dd)
+        if x_:
+            tags.append(["KD 黃金交叉", 1] if x_ > 0 else ["KD 死亡交叉", -1])
+        x_ = crossed(dif, sig)
+        if x_:
+            tags.append(["MACD 黃金交叉", 1] if x_ > 0 else ["MACD 死亡交叉", -1])
+        elif osc.iloc[-1] == osc.iloc[-1]:
+            tags.append(["MACD 柱狀為正", 1] if osc.iloc[-1] > 0 else ["MACD 柱狀為負", -1])
+        if bu.iloc[-1] == bu.iloc[-1]:
+            if c0 > bu.iloc[-1]:
+                tags.append(["突破布林上軌", 2])
+            elif c0 < bl.iloc[-1]:
+                tags.append(["跌破布林下軌", 2])
+        if pos is not None and pos >= 0.95:
+            tags.append(["接近 52 週高點", 1])
+        elif pos is not None and pos <= 0.05:
+            tags.append(["接近 52 週低點", -1])
+        if vr is not None and vr >= 1.5:
+            tags.append(["放量", 2])
+        elif vr is not None and vr <= 0.6:
+            tags.append(["量縮", 0])
+
+        t = d.tail(bars)
+        series = {"d": [int(x.strftime("%Y%m%d")) for x in t.index], "c": [rd(x) for x in t["Close"]],
+                  "v": [int(x / 1000) for x in t["Volume"].fillna(0)],
+                  "m20": [rd(x) for x in ma[20].tail(bars)], "m60": [rd(x) for x in ma[60].tail(bars)],
+                  "m120": [rd(x) for x in ma[120].tail(bars)]}
+        return {"c": rd(c0), "ma": [rd(m20), rd(m60), rd(m120), rd(m240)], "rsi": rd(r_, 1), "k": rd(k.iloc[-1], 1), "d": rd(dd.iloc[-1], 1),
+                "dif": rd(dif.iloc[-1], 3), "sig": rd(sig.iloc[-1], 3), "osc": rd(osc.iloc[-1], 3),
+                "bb": [rd(bl.iloc[-1]), rd(ma[20].iloc[-1]), rd(bu.iloc[-1])], "hi52": rd(hi52), "lo52": rd(lo52), "pos": rd(pos),
+                "vr": rd(vr), "tags": tags, "s": series}
+    except Exception:
+        return {}
+
+
+def hist_multiples(tk, df):
+    """用年度財報與日線股價，推算這家公司過去幾年的本益比、股價淨值比中位數。失敗就回傳空 dict。"""
     out = {}
     try:
         inc, bal = tk.income_stmt, tk.balance_sheet
-        px = tk.history(period="6y", interval="1mo")["Close"]
-        px.index = px.index.tz_localize(None)
+        px = df["Close"].dropna()
+        px.index = px.index.tz_localize(None) if getattr(px.index, "tz", None) is not None else px.index
 
         def row(df, names):
             for nm in names:
@@ -193,7 +284,12 @@ def fetch_info(sym):
             tk = yf.Ticker(sym)
             info = tk.info or {}
             if has_price(info):
-                info["_hist"] = hist_multiples(tk)
+                try:
+                    df = tk.history(period="6y", interval="1d")     # 只抓一次日線，同時給歷史倍數與技術分析用
+                except Exception:
+                    df = None
+                info["_hist"] = hist_multiples(tk, df) if df is not None else {}
+                info["_tech"] = tech_from_history(df) if df is not None else {}
             return info
         except Exception as e:
             err = e
@@ -410,7 +506,7 @@ def value_stock(row, info, pool):
 
     peers = [[v[0]["name"]] + mult(v[1]) for _, v in pool[:3]] + [[row["name"]] + mult(info)]
     return dict(
-        head, ok=True, grp=row["group"], ind=ind, model=label, why=why, price=round(price, 2), note=note,
+        head, ok=True, tech=(info.get("_tech") or None), grp=row["group"], ind=ind, model=label, why=why, price=round(price, 2), note=note,
         sc=[{"n": "悲觀", "p": PROBS[0], "v": round(bear, 2)},
             {"n": "中性", "p": PROBS[1], "v": round(base, 2)},
             {"n": "樂觀", "p": PROBS[2], "v": round(bull, 2)}],
@@ -456,6 +552,19 @@ def fetch_etf_price(sym):
             except Exception:
                 time.sleep(2)
     return None
+
+
+def fetch_etf_tech(sym):
+    """抓 ETF 近兩年日線並計算技術指標；台股再試上櫃代號。抓不到回傳空 dict。"""
+    import yfinance as yf
+    for c in [sym] + ([sym[:-3] + ".TWO"] if sym.endswith(".TW") else []):
+        try:
+            t = tech_from_history(yf.Ticker(c).history(period="2y", interval="1d"))
+            if t:
+                return t
+        except Exception:
+            time.sleep(1)
+    return {}
 
 
 def build_etfs(rows, stocks, holds, prices):
@@ -522,7 +631,10 @@ def main():
     save_rows(rows)
     stocks = build(rows, fetch_all(rows, "--cache" in sys.argv))
     prices = {e["tk"]: fetch_etf_price(e["yf"]) for e in ETFS}
-    stocks = stocks + build_etfs(rows, stocks, load_holdings(), prices)
+    etfs = build_etfs(rows, stocks, load_holdings(), prices)
+    for e in etfs:
+        e["tech"] = (fetch_etf_tech(next(x["yf"] for x in ETFS if x["tk"] == e["tk"])) or None) if e.get("ok") else None
+    stocks = stocks + etfs
     save_snapshot(stocks, datetime.now(TZ).strftime("%Y-%m-%d"))
     data = {"asof": datetime.now(TZ).strftime("%Y-%m-%d %H:%M"), "sample": False, "stocks": stocks}
     with open(OUT_PATH, "w", encoding="utf-8") as f:
